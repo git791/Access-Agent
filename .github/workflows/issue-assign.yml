@@ -1,0 +1,80 @@
+name: Issue Self Assign
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+
+jobs:
+  handle-assign:
+    if: ${{ !github.event.issue.pull_request && (startsWith(github.event.comment.body, '/assign') || startsWith(github.event.comment.body, '/unassign')) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Process /assign or /unassign command
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const body = context.payload.comment.body.trim();
+            const command = body.split(/\s+/)[0].toLowerCase();
+            const actor = context.payload.comment.user.login;
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.issue.number;
+            const assignees = (context.payload.issue.assignees || []).map((u) => u.login);
+
+            if (command === "/assign") {
+              if (assignees.includes(actor)) {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number,
+                  body: `@${actor} You are already assigned to this issue.`
+                });
+                return;
+              }
+
+              if (assignees.length > 0) {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number,
+                  body: `@${actor} This issue is already assigned to @${assignees[0]}. Please pick another open issue.`
+                });
+                return;
+              }
+
+              await github.rest.issues.addAssignees({
+                owner,
+                repo,
+                issue_number,
+                assignees: [actor]
+              });
+
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number,
+                body: `Assigned to @${actor}. Check CONTRIBUTING.md for setup and PR steps.`
+              });
+            }
+
+            if (command === "/unassign") {
+              if (!assignees.includes(actor)) {
+                return;
+              }
+
+              await github.rest.issues.removeAssignees({
+                owner,
+                repo,
+                issue_number,
+                assignees: [actor]
+              });
+
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number,
+                body: `Unassigned @${actor}. This issue is now open for someone else.`
+              });
+            }
