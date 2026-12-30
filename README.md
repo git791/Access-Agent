@@ -55,7 +55,12 @@ Why this matters: **a code diff is not proof.** By requiring a real browser re-a
 ### Demo and Screenshots
 
 - **Built-in Demo Target:** Visit `/demo-target` when running locally (`http://localhost:3000/demo-target`) to explore five linked pages (`/demo-target`, `/catalog`, `/product`, `/checkout`, `/support`) with intentional accessibility defects.
-- **Dashboard Preview:** Add your dashboard screenshot or walkthrough GIF in `docs/assets/` and embed it here (for example: `![AccessAgent Dashboard](docs/assets/dashboard.png)`).
+
+#### Evidence Dashboard
+![AccessAgent Dashboard](docs/assets/dashboard.png)
+
+#### Controlled Demo Target (`/demo-target`)
+![AccessAgent Demo Target](docs/assets/demo-target.png)
 
 ---
 
