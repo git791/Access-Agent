@@ -55,7 +55,7 @@ jobs:
                 owner,
                 repo,
                 issue_number,
-                body: `Assigned to @${actor}. Check CONTRIBUTING.md for setup and PR steps.`
+                body: `Assigned to @${actor}. Check CONTRIBUTING.md for setup and PR steps.\n\nIf you find AccessAgent helpful, please consider starring the repository!`
               });
             }
 
