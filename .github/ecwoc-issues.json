@@ -1,0 +1,102 @@
+[
+  {
+    "title": "[Docs]: Add environment variable reference table to docs/env-reference.md",
+    "labels": ["ecwoc27", "level-1", "good first issue", "documentation"],
+    "body": "## Summary\nCreate a dedicated `docs/env-reference.md` file that explains every variable in `.env.example` in simple language.\n\n## Why\nNew contributors often get confused about which variables are needed on Vercel, which belong on Render, and which are optional for local UI work.\n\n## Acceptance Criteria\n- List every key from `.env.example`.\n- Show whether it is required for local dev, Vercel, or Render.\n- Include short example values (never real secrets).\n- Link to `docs/env-reference.md` from `README.md`."
+  },
+  {
+    "title": "[Docs]: Add API endpoint reference for /api/health, /api/runs, and /api/inngest",
+    "labels": ["ecwoc27", "level-1", "good first issue", "documentation"],
+    "body": "## Summary\nDocument the HTTP routes under `app/api/` in a simple `docs/api.md` file.\n\n## Acceptance Criteria\n- Cover `GET /api/health`, `POST /api/runs`, `GET /api/runs/[runId]`, and `/api/inngest`.\n- Show request and response JSON examples.\n- Explain expected error codes (such as rate limits or invalid URLs)."
+  },
+  {
+    "title": "[Tests]: Add unit tests for Zod schemas in lib/contracts.ts",
+    "labels": ["ecwoc27", "level-1", "good first issue", "testing"],
+    "body": "## Summary\nAdd unit tests in `tests/unit/contracts.test.ts` for `IssueSchema`, `AuditHandoffSchema`, `PatchHandoffSchema`, and `VerdictSchema` in `lib/contracts.ts`.\n\n## Acceptance Criteria\n- Test valid payloads for each schema.\n- Test invalid `impact`, invalid `status`, invalid UUID in `runId`, and `attempt` outside 1..3.\n- Ensure `npm run test` passes."
+  },
+  {
+    "title": "[Tests]: Add unit tests for runtimeConfiguration and ingressConfiguration in lib/config.ts",
+    "labels": ["ecwoc27", "level-1", "good first issue", "testing"],
+    "body": "## Summary\nAdd unit tests in `tests/unit/config.test.ts` to verify `required()`, `runtimeConfiguration()`, and `ingressConfiguration()` in `lib/config.ts`.\n\n## Acceptance Criteria\n- Test missing vs present env vars for OpenAI and Gemini modes.\n- Confirm `ingressConfiguration()` does not require AI keys or `INNGEST_SIGNING_KEY`.\n- Restore `process.env` cleanly after each test."
+  },
+  {
+    "title": "[Tests]: Add tie-breaking and edge-case tests for mergeAndPrioritize in lib/prioritize.ts",
+    "labels": ["ecwoc27", "level-1", "good first issue", "testing"],
+    "body": "## Summary\nExpand `tests/unit/prioritize.test.ts` to cover edge cases in `mergeAndPrioritize` (`lib/prioritize.ts`).\n\n## Acceptance Criteria\n- Test empty input arrays.\n- Test alphabetical tie-breaking when two issues have the same `impact`.\n- Test case-insensitive deduplication when `wcag` or `selector` casing differs."
+  },
+  {
+    "title": "[Enhancement]: Improve /api/health response with timestamp and uptime",
+    "labels": ["ecwoc27", "level-1", "good first issue", "enhancement"],
+    "body": "## Summary\nUpdate `app/api/health/route.ts` to include an ISO `timestamp` and process `uptimeSeconds` in the JSON response.\n\n## Acceptance Criteria\n- Keep `{ ok: true, service: \"access-agent-worker\" }` fields intact so Render health checks keep working.\n- Add `timestamp` and `uptimeSeconds`.\n- Add a unit or smoke test checking the response shape."
+  },
+  {
+    "title": "[Docs]: Document all five /demo-target pages and their intentional defects",
+    "labels": ["ecwoc27", "level-1", "good first issue", "documentation"],
+    "body": "## Summary\nCreate `docs/demo-target.md` listing the five routes under `app/demo-target/` (`/demo-target`, `/catalog`, `/product`, `/checkout`, `/support`) and the intentional accessibility defects on each page.\n\n## Acceptance Criteria\n- List each route and its seeded defects.\n- Explain why those defects exist (for safe demo and testing) and warn contributors not to \"fix\" them unless asked."
+  },
+  {
+    "title": "[Security]: Harden assertAuditableUrl against trailing-dot localhost and IPv6 mapped IPv4",
+    "labels": ["ecwoc27", "level-2", "help wanted", "security", "bug"],
+    "body": "## Summary\nIn `lib/url-security.ts`, `assertAuditableUrl` checks `localhost`, `127.0.0.1`, and `::1`, and checks DNS results with `privateAddress()`. Edge cases like `localhost.` (trailing dot), `0.0.0.0`, or IPv6-mapped IPv4 addresses like `::ffff:127.0.0.1` should also be blocked.\n\n## Acceptance Criteria\n- Normalize trailing dots on hostnames before checking.\n- Block `::ffff:127.0.0.1` and private IPv6-mapped IPv4 addresses in `privateAddress()`.\n- Add unit tests in `tests/unit/url-security.test.ts` for all new cases."
+  },
+  {
+    "title": "[Enhancement]: Add timeout and error handling to alertRunFailure in lib/alerts.ts",
+    "labels": ["ecwoc27", "level-2", "help wanted", "enhancement"],
+    "body": "## Summary\nIn `lib/alerts.ts`, `alertRunFailure` calls `fetch(url, ...)` without a timeout or response check. A slow webhook could hang the error path.\n\n## Acceptance Criteria\n- Add an `AbortSignal.timeout(5000)` to the `fetch` call.\n- Log a warning if the webhook returns a non-OK status or throws, without crashing the caller.\n- Add unit tests using a mocked `fetch`."
+  },
+  {
+    "title": "[Enhancement]: Remove em dash from PR body in lib/pr.ts and add unit tests",
+    "labels": ["ecwoc27", "level-2", "help wanted", "enhancement", "testing"],
+    "body": "## Summary\nUpdate `createVerifiedPullRequest` in `lib/pr.ts` to format each fix cleanly without em dashes and add unit tests for PR validation guards.\n\n## Acceptance Criteria\n- Format fix lines cleanly (e.g. `- **Title** (WCAG 1.1.1)`).\n- Add `tests/unit/pr.test.ts` verifying that empty fix lists, unverified fixes, and missing `ACCESSAGENT_PUBLISH_PR_EVIDENCE=true` throw clear errors."
+  },
+  {
+    "title": "[Testing]: Add unit tests for enforceAuditRateLimit in lib/rate-limit.ts",
+    "labels": ["ecwoc27", "level-2", "help wanted", "testing"],
+    "body": "## Summary\nAdd unit tests for `enforceAuditRateLimit` in `lib/rate-limit.ts` by checking IP header extraction (`x-forwarded-for`, `x-real-ip`, fallback) and rate-limit error behavior.\n\n## Acceptance Criteria\n- Refactor client creation or inject a mock RPC helper cleanly if needed for testing.\n- Verify `x-forwarded-for` first IP is hashed consistently.\n- Verify clear error message when RPC returns `false`."
+  },
+  {
+    "title": "[Enhancement]: Add impact filter and search box to the dashboard findings list",
+    "labels": ["ecwoc27", "level-2", "help wanted", "enhancement"],
+    "body": "## Summary\nAllow users on the main dashboard (`app/page.tsx`) to filter findings by impact (`All`, `Critical`, `Serious`, `Moderate`) and search by title or WCAG code.\n\n## Acceptance Criteria\n- Keep the high-contrast ink/paper design and keyboard accessibility.\n- Filtering works smoothly on both active and completed runs.\n- Add a Playwright test in `tests/smoke.spec.ts` or a unit test for the filter helper."
+  },
+  {
+    "title": "[Enhancement]: Add JSON and Markdown report export button for completed runs",
+    "labels": ["ecwoc27", "level-2", "help wanted", "enhancement"],
+    "body": "## Summary\nLet users download the findings and verification status of a run as a `.json` or `.md` report from the dashboard.\n\n## Acceptance Criteria\n- Export includes run ID, target URL, timestamp, and each finding's title, WCAG tag, impact, status, and explanation.\n- Button has an accessible label and keyboard focus style."
+  },
+  {
+    "title": "[Testing]: Add Playwright E2E tests for keyboard navigation across /demo-target and dashboard",
+    "labels": ["ecwoc27", "level-2", "help wanted", "testing"],
+    "body": "## Summary\nExpand `tests/smoke.spec.ts` to test keyboard navigation (`Tab` order, visible focus, and button activation) on the main dashboard.\n\n## Acceptance Criteria\n- Verify the URL input, submit button, and key dashboard controls are reachable by keyboard.\n- Verify `npm run test:e2e` passes in CI."
+  },
+  {
+    "title": "[Enhancement]: Add a run configuration summary panel showing active crawl caps",
+    "labels": ["ecwoc27", "level-2", "help wanted", "enhancement"],
+    "body": "## Summary\nShow the active `ACCESSAGENT_MAX_PAGES`, `ACCESSAGENT_MAX_DEPTH`, and `ACCESSAGENT_MAX_ATTEMPTS` values in the dashboard UI so users know the audit bounds before starting a run.\n\n## Acceptance Criteria\n- Expose safe non-secret limits from a server component or `/api/health`.\n- Display them clearly in the dashboard sidebar or run form."
+  },
+  {
+    "title": "[Feature]: Add keyboard focus and modal trap checks to the browser audit in lib/audit.ts",
+    "labels": ["ecwoc27", "level-3", "help wanted", "enhancement"],
+    "body": "## Summary\nExtend `lib/audit.ts` to check basic keyboard focus visibility and dialog focus management (such as missing focus move on `role=\"dialog\"` in `/demo-target`).\n\n## Acceptance Criteria\n- Detect when opening a dialog does not move focus inside the dialog or lacks an accessible name.\n- Map findings to the `IssueSchema` format in `lib/contracts.ts`.\n- Keep crawl time bounded so Render worker timeouts are not exceeded."
+  },
+  {
+    "title": "[Feature]: Improve source-file mapping before patch proposal in lib/patch.ts",
+    "labels": ["ecwoc27", "level-3", "help wanted", "enhancement"],
+    "body": "## Summary\nImprove `lib/patch.ts` so the patch role receives the most relevant source files first based on the audited `pageUrl` and DOM `selector`.\n\n## Acceptance Criteria\n- Rank matching route/component files (e.g. `app/demo-target/checkout/page.tsx` for `/demo-target/checkout`) ahead of unrelated files.\n- Add unit tests for the file-ranking helper.\n- Keep all existing sandbox and `git diff --check` safety gates."
+  },
+  {
+    "title": "[Feature]: Add configurable WCAG policy gates (fail on Critical/Serious vs Moderate)",
+    "labels": ["ecwoc27", "level-3", "help wanted", "enhancement"],
+    "body": "## Summary\nAllow repository owners to configure via env or run options which impact levels (`Critical`, `Serious`, `Moderate`) are required to verify before opening a PR.\n\n## Acceptance Criteria\n- Default remains strict (all included findings must verify).\n- Add schema validation in `lib/contracts.ts`.\n- Add unit tests verifying PR gating behavior."
+  },
+  {
+    "title": "[Feature]: Add per-page diff summary and retry feedback context between patch attempts",
+    "labels": ["ecwoc27", "level-3", "help wanted", "enhancement"],
+    "body": "## Summary\nWhen a verification verdict fails (`resolved: false` or `regression: true`), pass the exact `Verdict.explanation` and remaining `axe-core` selectors into the next patch attempt so the model does not repeat the same mistake.\n\n## Acceptance Criteria\n- Thread previous attempt verdicts into the patch prompt in `lib/patch.ts` / `lib/ai-provider.ts`.\n- Keep prompt size bounded and schema-validated with Zod.\n- Add unit tests for retry context formatting."
+  },
+  {
+    "title": "[Feature]: Add provider rate-limit circuit breaker and structured retry metrics",
+    "labels": ["ecwoc27", "level-3", "help wanted", "enhancement"],
+    "body": "## Summary\nImprove `lib/ai-provider.ts` and the Inngest workflow to record provider latency, token/retry counts, and surface clear quota/rate-limit messages to the dashboard.\n\n## Acceptance Criteria\n- Distinguish transient 429 rate limits from hard quota/billing errors.\n- Emit structured run events so the UI shows why a retry happened.\n- Add unit tests with mocked provider error responses."
+  }
+]

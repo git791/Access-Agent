@@ -1,0 +1,46 @@
+name: Bug Report
+description: Report something that is broken in AccessAgent
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve AccessAgent! Please fill out the details below in simple, clear words.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Explain the bug clearly.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: How can someone else see this bug?
+      placeholder: |
+        1. Run `npm run dev`
+        2. Open `/`
+        3. Click ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should happen instead?
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Node.js version, and browser (if relevant)
+      placeholder: Windows 11, Node 22, Chrome
+  - type: checkboxes
+    id: ecwoc
+    attributes:
+      label: ECWoC 2027
+      options:
+        - label: I want to work on this issue for ECWoC 2027

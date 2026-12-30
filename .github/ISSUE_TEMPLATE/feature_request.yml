@@ -1,0 +1,34 @@
+name: Feature Request
+description: Suggest a new feature or improvement for AccessAgent
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea to make AccessAgent better? Share it here.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature summary
+      description: What would you like to add or improve?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is this useful?
+      description: What problem does it solve for users or contributors?
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Suggested files or scope
+      description: Which files or modules might be involved? (Optional)
+  - type: checkboxes
+    id: ecwoc
+    attributes:
+      label: ECWoC 2027
+      options:
+        - label: I want to work on this issue for ECWoC 2027

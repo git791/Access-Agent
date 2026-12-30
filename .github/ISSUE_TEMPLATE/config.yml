@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Contributing Guide
+    url: https://github.com/git791/Access-Agent/blob/main/CONTRIBUTING.md
+    about: Read setup steps, branch rules, and ECWoC 2027 guidelines before starting.
+  - name: Security Policy
+    url: https://github.com/git791/Access-Agent/blob/main/SECURITY.md
+    about: Report security vulnerabilities privately instead of opening a public issue.

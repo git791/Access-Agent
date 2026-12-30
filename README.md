@@ -1,42 +1,41 @@
-# Access-Agent
+# AccessAgent
 
-**A closed-loop accessibility remediation agent.** PRGate audits a rendered website, proposes source-level fixes in an isolated environment, re-renders the changed preview, and only opens a pull request when the recorded evidence verifies the fixes.
+**A closed-loop web accessibility remediation agent.** AccessAgent audits a live website in a real browser, proposes source-level fixes in an isolated sandbox, re-renders the updated preview, and only opens a pull request after fresh browser evidence proves that the fixes work.
 
-It is deliberately more than an accessibility scanner. A scanner can report a broken image alternative or unlabeled form field; AccessAgent carries that finding through a real browser audit, a disposable code branch, a test run, a deployment preview, and a second browser inspection before it makes a verification claim.
+Most accessibility tools only report problems. AccessAgent goes further: it finds issues, tests code changes on a temporary branch, checks the deployed preview again, and attaches before/after screenshots as proof.
+
+## Problem Statement and Objectives
+
+### Problem
+Teams often find accessibility bugs late, or get automated suggestions that break layouts or fail to fix the real rendered page.
+
+### Objectives
+- Audit live pages with a real browser (Playwright and `axe-core`) plus AI visual review.
+- Make safe, minimal source-code edits on a disposable `accessagent/run-*` branch inside Vercel Sandbox, never touching `main`.
+- Verify every fix on a deployed preview before opening a GitHub pull request.
+- Keep all findings, screenshots, and run steps visible in a high-contrast dashboard.
 
 ## Team
 
 - Mohammed Ayaan Adil Ahmed
-- Elif İpek Aktaş
+- Elif Ipek Aktas
 
-## What is implemented
+## What Is Implemented
 
-| Capability | What PRGate does |
+| Capability | What AccessAgent Does |
 | --- | --- |
-| Rendered audit | Crawls an authorized same-origin site within page/depth limits, captures screenshots and an accessibility-tree snapshot, and runs axe-core. |
-| Visual review | Sends screenshot, accessibility context, and static findings through a structured AI-provider contract to identify visual barriers such as insufficient contrast. |
-| Safe source changes | Clones the configured repository into Vercel Sandbox, works only on a new `PRGate/run-*` branch, and never writes to `main`. |
-| Test + preview gate | Runs the configured repository test command, pushes the temporary branch, then waits for its Vercel Preview Deployment. |
-| Verification | Re-audits the preview, compares before/after screenshots, stores evidence, and labels each original finding as verified or needing review. |
-| Pull request | Opens one GitHub PR only when every patch in the batch verifies; the branch includes the evidence files. |
+| Rendered audit | Crawls an authorized same-origin site within page and depth limits, captures screenshots and an accessibility-tree snapshot, and runs `axe-core`. |
+| Visual review | Sends screenshot, accessibility context, and static findings to an AI provider to spot visual barriers like low color contrast. |
+| Safe source changes | Clones the target repository into Vercel Sandbox, works only on a new `accessagent/run-*` branch, and never writes to `main`. |
+| Test and preview gate | Runs the configured repository test command, pushes the temporary branch, and waits for its Vercel Preview Deployment. |
+| Verification | Re-audits the preview, compares before/after screenshots, stores evidence, and marks each finding as verified or needing review. |
+| Pull request | Opens one GitHub PR only when every patch in the batch is verified, with evidence files attached. |
 | Durable workflows | Uses Inngest for retries, long-running orchestration, scheduled rescans, and retention cleanup. |
 | Evidence dashboard | Shows a live trace, findings, diffs, screenshots, contrast chips, stored evidence, and scheduled-rescan state. |
 
-The controlled `/demo-target` is intentionally inaccessible so that the full loop can be demonstrated safely. It is not an implementation example.
+The built-in `/demo-target` route is intentionally inaccessible so you can safely test and demo the full audit loop. It is not an example of good accessibility.
 
-## How Codex and GPT-5.6 are used
-
-### Codex + GPT-5.6 Terra: the development and verification environment
-
-Codex, using GPT-5.6 Terra for this build, was used to turn the product specification into this working system: it inspected the repository, implemented the Next.js, Supabase, Inngest, browser-audit, sandbox, and GitHub integrations; ran type/unit checks; reviewed diffs; and iterated on deployment and runtime failures. That mirrors the core product thesis: make a source change, run real checks, and inspect the outcome rather than trusting an untested edit.
-
-### GPT-5.6: the intended high-capability reasoning and visual-review model
-
-PRGate's runtime calls the OpenAI Responses API for three bounded tasks: visual accessibility inspection, source-edit proposal, and post-preview verification. When an OpenAI project provides a GPT-5.6 model identifier, set `OPENAI_VISION_MODEL` and `OPENAI_PATCH_MODEL` to that identifier to use it for those roles. Playwright—not the model—controls the browser, captures screenshots, and runs axe-core; the model receives the resulting evidence and must return schema-validated structured output.
-
-The committed default is currently `gpt-5-mini` to keep a hackathon proof affordable. This is intentional model tiering, not a claim that every run used GPT-5.6. The workflow, evidence gates, sandbox, and verification behavior stay the same when the configured OpenAI model changes.
-
-## The idea in one minute
+## How It Works in One Minute
 
 ```text
 Broken deployed page
@@ -53,18 +52,18 @@ Configured tests pass -> branch gets a Vercel Preview Deployment
        v
 Playwright re-renders and re-audits that preview
        |
-       +--> any unresolved/regressed issue: retry (maximum 3) or needs human review
+       +--> any unresolved or regressed issue: retry (max 3) or mark for human review
        |
        `--> every issue verified: evidence is committed and a GitHub PR is opened
 ```
 
-The central product rule is simple: **a diff is not proof**. A finding is only marked verified after fresh browser-derived evidence exists for the deployed patch preview.
+Our core rule is simple: **a diff is not proof**. A finding is only marked verified after fresh browser evidence confirms the fix on the deployed preview.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  U[Developer in PRGate dashboard] --> V[Vercel: Next.js dashboard and run API]
+  U[Developer in AccessAgent dashboard] --> V[Vercel: Next.js dashboard and run API]
   V --> S[(Supabase: runs, findings, events, evidence)]
   V --> E[Inngest event API]
   E --> R[Render: Docker worker /api/inngest]
@@ -78,135 +77,60 @@ flowchart LR
   R --> G
 ```
 
-### Deployment responsibilities
+### Deployment Responsibilities
 
-| Service | Responsibility | Important boundary |
+| Service | Responsibility | Important Boundary |
 | --- | --- | --- |
-| Vercel | Public Next.js dashboard, GitHub sign-in, `POST /api/runs`, Vercel Preview Deployments, and Sandbox control plane. | It queues audit events; it does **not** run the durable browser/AI workflow. |
-| Render | Docker worker with the Playwright-capable Chromium runtime and the Inngest function endpoint. | Holds AI, signing, patching, GitHub, and preview credentials. |
-| Inngest | Durable workflow execution, retries, cron triggers, run timeline. | It must be synced to the **Render** endpoint, not the Vercel endpoint. |
-| Supabase | GitHub OAuth session support, Postgres run history, Realtime dashboard data, private screenshot/evidence storage, and rate limiting. | Browser code uses only the publishable key; the secret key stays server-side. |
-| GitHub | Repository source, short-lived patch branches, stored evidence, and final PR. | The fine-grained token needs Contents and Pull requests read/write access. |
+| Vercel | Public Next.js dashboard, GitHub sign-in, `POST /api/runs`, Vercel Preview Deployments, and Sandbox control plane. | Queues audit events; does **not** run the durable browser or AI workflow. |
+| Render | Docker worker with Playwright Chromium and the Inngest function endpoint (`/api/inngest`). | Holds AI, signing, patching, GitHub, and preview credentials. |
+| Inngest | Durable workflow execution, retries, cron triggers, and run timeline. | Must be synced to the **Render** endpoint, not the Vercel endpoint. |
+| Supabase | GitHub OAuth sessions, Postgres run history, Realtime updates, private screenshot storage, and rate limiting. | Browser code uses only the publishable key; the secret key stays server-side. |
+| GitHub | Repository source, short-lived patch branches, stored evidence, and final PR. | Fine-grained token needs Contents and Pull requests read/write access. |
 
-### Critical Inngest deployment rule
+### Important Inngest Rule
 
-The Inngest Vercel integration must be disconnected for this project. That integration can automatically resync `/api/inngest` back to a Vercel deployment whenever Vercel deploys, replacing the Render worker endpoint. The intended active URL is:
+Disconnect the Inngest Vercel integration for this project. Otherwise, it can reset `/api/inngest` back to a Vercel URL after a Vercel deploy. Sync Inngest manually to your Render worker URL:
 
 ```text
 https://<render-worker>.onrender.com/api/inngest
 ```
 
-Vercel needs `INNGEST_EVENT_KEY` to send events. Render needs both `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY` because it serves and executes the signed workflows.
+## How the System Flows
 
-## How the system works, bottom-up
+1. **UI and API Ingress:** The Next.js 15 / React 19 dashboard displays runs, findings, diffs, and screenshots. When a user starts an audit, `POST /api/runs` checks URL safety, enforces rate limits, creates a run in Supabase, and sends `accessagent/audit.requested` to Inngest.
+2. **Durable Orchestration:** Inngest calls the Render worker (`audit-patch-verify`) across five stages: Crawl + audit, Visual inspection, Patch proposal, Re-render, and Verification (up to 3 attempts). Two cron jobs also run daily: `scheduled-rescan` (02:00 UTC) and `retention-cleanup` (02:30 UTC).
+3. **Rendered Browser Audit:** Playwright Chromium crawls the same origin within page/depth caps, takes full-page screenshots, captures an accessibility-tree snapshot, and runs `@axe-core/playwright`.
+4. **Static and Visual Findings:** `axe-core` gives deterministic rules results, while the AI visual reviewer inspects the screenshot and context using a strict Zod schema. Findings are merged and ranked by impact in `lib/prioritize.ts`.
+5. **Provider Abstraction:** OpenAI Responses API is the production default (`OPENAI_VISION_MODEL`, `OPENAI_PATCH_MODEL`), and Gemini (`@google/genai`) is available as an isolated testing adapter.
+6. **Isolated Patching and Tests:** Vercel Sandbox clones `ACCESSAGENT_REPO_URL`, creates an `accessagent/run-*` branch, applies validated `oldText`/`newText` edits, runs `git diff --check`, and runs `ACCESSAGENT_TEST_COMMAND` before pushing.
+7. **Preview and Verification:** AccessAgent waits for the Vercel Preview Deployment of that branch and re-runs the browser audit against it.
+8. **Evidence and Pull Request:** If every fix verifies and `ACCESSAGENT_PUBLISH_PR_EVIDENCE=true`, screenshots are saved to `.accessagent/evidence/<run-id>/` and one PR is opened against `GITHUB_BASE_BRANCH`.
 
-### 1. User interface and API ingress
+For more details, see [docs/architecture.md](docs/architecture.md).
 
-The frontend is Next.js 15 and React 19. It renders the run trace, evidence, findings, patch attempts, before/after pairs, and rescan controls. The design uses a high-contrast ink/paper palette and ratio chips because the product interface should meet the standard it asks other sites to meet.
-
-When a user starts an audit, `POST /api/runs` validates that the target is an authorized, safe public URL; applies the per-hour audit limit; creates a queued Supabase run; and sends `PRGate/audit.requested` to Inngest. If `ACCESSAGENT_REQUIRE_AUTH=true`, GitHub OAuth through Supabase is required before the run can start.
-
-This Vercel ingress route intentionally checks only its own needs: Supabase and the Inngest event key. It does not need an AI key or an Inngest signing key.
-
-### 2. Durable multi-stage orchestration
-
-Inngest receives the event and calls the worker endpoint hosted on Render. `audit-patch-verify` retains state across browser work, AI calls, sandbox work, preview deployment waits, retries, and errors. The stages are represented in the UI as:
-
-1. Crawl + audit
-2. Visual inspection
-3. Patch proposal
-4. Re-render
-5. Verification
-
-The workflow retries provider-rate-limit errors and uses a hard maximum of three patch/preview/verification attempts. A run that cannot prove all fixes is never presented as successful and never opens a PR.
-
-Two additional Inngest workflows exist:
-
-- `scheduled-rescan` runs daily at `02:00` UTC and queues due rescan records.
-- `retention-cleanup` runs daily at `02:30` UTC and removes stale runs/evidence according to `ACCESSAGENT_RETENTION_DAYS`.
-
-### 3. Rendered browser audit
-
-The worker launches Playwright Chromium against the target URL. It stays on the same origin and is bounded by configured page and depth caps. For each visited page it collects:
-
-- full-page screenshot evidence;
-- a compact accessibility-tree snapshot;
-- axe-core baseline findings; and
-- a small DOM fallback for common missing-alternative, label, button-name, and link-name cases when browser injection cannot produce a normal axe result.
-
-The browser implementation uses the standard Playwright Chromium runtime on Render. Its Vercel-compatible path uses `@sparticuz/chromium` with constrained GPU options, but the Render Docker worker is the production browser executor because it has a full Playwright image.
-
-### 4. Static and visual findings
-
-`@axe-core/playwright` provides the deterministic rules baseline. The visual inspection role receives the screenshot, accessibility context, and static results through a strict JSON schema and validates the response with Zod. It augments—not replaces—the browser audit with visual barriers that static DOM rules may not catch, such as contrast problems.
-
-Findings retain their WCAG reference, selector/context, impact, plain-language explanation, and evidence relationship. The workflow merges and prioritizes them by user impact before attempting source changes.
-
-### 5. Provider abstraction
-
-The runtime has one structured provider interface for visual inspection, verification, and patch edits.
-
-- **OpenAI is the production default.** It uses the OpenAI Responses API through the `openai` SDK.
-- **Gemini is an isolated test adapter.** It uses Google GenAI Interactions with `store: false` and the same Zod-validated output shape.
-
-The provider never receives authority to write directly into the repository. Its patch output is a structured list of `path`, `oldText`, and `newText` edits, which the sandbox validates before applying.
-
-### 6. Isolated patching and tests
-
-The patch stage starts a Vercel Sandbox, clones `ACCESSAGENT_REPO_URL`, and creates a fresh branch named like:
-
-```text
-PRGate/run-<timestamp>-attempt-<n>
-```
-
-It inventories the relevant project files, asks the patch role for bounded edits, then accepts an edit only when it targets a permitted relative file and its old text matches once. It also runs `git diff --check` and the human-configured `ACCESSAGENT_TEST_COMMAND` before it commits and pushes.
-
-For the controlled high-frequency findings, there is a narrowly scoped deterministic fallback: add a missing `alt`, add a form control label/`aria-label`, or strengthen a known low-contrast literal. That fallback runs only after model edits fail and only inside source files in the clone; it still goes through the same test, preview, and verification gates.
-
-### 7. Preview and verification
-
-Once the temporary branch is pushed, PRGate asks Vercel for the branch preview and waits for it to become ready. It then repeats the browser audit against that preview.
-
-Verification does not trust a model response alone:
-
-- a fresh axe result is authoritative for axe-originated issues; and
-- the visual verifier compares the before screenshot, after screenshot, accessibility-tree evidence, and target finding for visual issues.
-
-If an original issue has disappeared from the fresh relevant audit and no regression is found, it is marked **Verified**. Otherwise it is reviewed again in the next bounded attempt or remains **Review / needs human review**.
-
-### 8. Evidence and pull request
-
-Supabase persists runs, findings, patch attempts, run events, rescan records, and screenshot references. When all fixes verify and `ACCESSAGENT_PUBLISH_PR_EVIDENCE=true`, the PR stage commits the before/after evidence into `.PRGate/evidence/<run-id>/` on the temporary branch and opens one GitHub PR to `GITHUB_BASE_BRANCH` (normally `main`).
-
-PRGate never pushes to `main`, never auto-merges, and never opens a PR containing unverified findings.
-
-## Technology stack
+## Technology Stack
 
 | Area | Technologies |
 | --- | --- |
-| Frontend/API | Next.js 15, React 19, TypeScript |
-| Durable agent workflow | Inngest |
-| Browser audit | Playwright, `@axe-core/playwright`, axe-core, `@sparticuz/chromium` for constrained serverless compatibility |
-| AI | OpenAI Responses API (`openai` SDK) by default; optional Google GenAI adapter for isolated testing |
-| Data and auth | Supabase Postgres, Storage, Realtime, SSR auth, GitHub OAuth |
-| Sandboxed code execution | Vercel Sandbox |
-| Preview deployment lookup | Vercel API |
-| Git + PR automation | Octokit / GitHub REST API |
-| Validation | Zod, TypeScript type checking, Node test runner, Playwright e2e support |
-| Worker runtime | Docker image based on Microsoft Playwright, deployed to Render |
+| Frontend and API | Next.js 15, React 19, TypeScript |
+| Durable Workflows | Inngest |
+| Browser Audit | Playwright, `@axe-core/playwright`, `axe-core`, `@sparticuz/chromium` |
+| AI Providers | OpenAI Responses API (`openai`), Google GenAI (`@google/genai`) |
+| Data and Auth | Supabase Postgres, Storage, Realtime, SSR Auth, GitHub OAuth |
+| Sandboxed Execution | Vercel Sandbox |
+| Preview Lookup | Vercel API |
+| Git and PR Automation | Octokit (GitHub REST API) |
+| Validation and Testing | Zod, TypeScript, Node test runner (`tsx`), Playwright E2E |
+| Worker Runtime | Docker (Microsoft Playwright base image) on Render |
 
-## Local development
+## Local Development
 
 ### Prerequisites
 
 - Node.js 20+ and npm
-- Supabase project with migration applied
-- Inngest account/app
-- GitHub OAuth configured in Supabase (if sign-in is enabled)
-- Vercel project connected to the target GitHub repository
-- Render Docker Web Service for the worker
+- Optional for full live audits: Supabase project, Inngest app, Vercel project, Render worker, and OpenAI or Gemini API key
 
-### Run it
+### Quick Start
 
 ```bash
 copy .env.example .env.local
@@ -214,137 +138,79 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`. The live, production-equivalent path requires the service configuration described below; the dashboard itself can be explored without starting an audit.
+On macOS or Linux, use `cp .env.example .env.local`.
 
-### Validate the repository
+Open `http://localhost:3000`. You can explore the dashboard UI and `/demo-target` pages locally without starting a live cloud audit.
+
+### Run Checks and Tests
 
 ```bash
+npm run lint
 npm run test
 npm run test:e2e
 npm run build
 ```
 
-`npm run test` performs TypeScript checking plus unit tests. Browser e2e tests require the relevant local browser dependencies.
+- `npm run lint` runs TypeScript type checking (`tsc --noEmit`).
+- `npm run test` runs type checking and all unit tests in `tests/unit/`.
+- `npm run test:e2e` runs Playwright end-to-end tests in `tests/smoke.spec.ts`.
 
-## Configuration and deployment
+## Configuration and Deployment
 
-Copy `.env.example` to `.env.local` for local work. Never commit `.env.local`, provider keys, GitHub tokens, Supabase secret keys, or Vercel tokens.
+Copy `.env.example` to `.env.local` for local work. Never commit `.env.local` or any secret keys.
 
-### Required on Vercel (dashboard/ingress)
+### Environment Variables on Vercel (Dashboard)
 
 | Variable | Purpose |
 | --- | --- |
-| `NEXT_PUBLIC_APP_URL` | Public dashboard URL. |
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL. |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Browser-safe Supabase key. |
-| `SUPABASE_SECRET_KEY` | Server-side Supabase access for the ingress/data path. |
-| `INNGEST_EVENT_KEY` | Sends audit events to Inngest. |
-| `ACCESSAGENT_REQUIRE_AUTH` | Set to `true` to require GitHub sign-in. |
-| optional limits | `ACCESSAGENT_MAX_PAGES`, `ACCESSAGENT_MAX_DEPTH`, `ACCESSAGENT_AUDITS_PER_HOUR`. |
+| `NEXT_PUBLIC_APP_URL` | Public dashboard URL |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Browser-safe Supabase key |
+| `SUPABASE_SECRET_KEY` | Server-side Supabase access |
+| `INNGEST_EVENT_KEY` | Sends audit events to Inngest |
+| `ACCESSAGENT_REQUIRE_AUTH` | Set to `true` to require GitHub sign-in |
+| `ACCESSAGENT_MAX_PAGES`, `ACCESSAGENT_MAX_DEPTH`, `ACCESSAGENT_AUDITS_PER_HOUR` | Optional crawl and rate limits |
 
-Do **not** put `INNGEST_SIGNING_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, GitHub token, or Vercel Sandbox credentials on Vercel for this split architecture. Those belong to the worker.
+Do **not** put `INNGEST_SIGNING_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, GitHub tokens, or Vercel Sandbox credentials on Vercel.
 
-### Required on Render (worker)
+### Environment Variables on Render (Worker)
 
-Render uses the committed `Dockerfile` and `render.yaml` as the worker definition. Set the health check to `/api/health`, and set these values in the Render service:
+Render uses `Dockerfile` and `render.yaml` with health check `/api/health`.
 
 | Group | Variables |
 | --- | --- |
 | Inngest | `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY` |
 | Supabase | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` |
-| AI | `ACCESSAGENT_AI_PROVIDER`, provider API key, provider model values |
-| Repository/PR | `ACCESSAGENT_REPO_URL`, `ACCESSAGENT_TEST_COMMAND`, `ACCESSAGENT_PUBLISH_PR_EVIDENCE`, `GITHUB_TOKEN`, `GITHUB_OWNER`, `GITHUB_REPO`, `GITHUB_BASE_BRANCH` |
-| Sandbox + preview | `VERCEL_TOKEN`, `VERCEL_PROJECT_ID`, `VERCEL_TEAM_ID` |
-| Limits/operations | `ACCESSAGENT_MAX_PAGES`, `ACCESSAGENT_MAX_DEPTH`, `ACCESSAGENT_MAX_ATTEMPTS`, `ACCESSAGENT_RETENTION_DAYS`, optional `ACCESSAGENT_ALERT_WEBHOOK_URL` |
+| AI | `ACCESSAGENT_AI_PROVIDER`, `OPENAI_API_KEY` (or `GEMINI_API_KEY`), model names |
+| Repository and PR | `ACCESSAGENT_REPO_URL`, `ACCESSAGENT_TEST_COMMAND`, `ACCESSAGENT_PUBLISH_PR_EVIDENCE`, `GITHUB_TOKEN`, `GITHUB_OWNER`, `GITHUB_REPO`, `GITHUB_BASE_BRANCH` |
+| Sandbox and Preview | `VERCEL_TOKEN`, `VERCEL_PROJECT_ID`, `VERCEL_TEAM_ID` |
+| Limits and Alerts | `ACCESSAGENT_MAX_PAGES`, `ACCESSAGENT_MAX_DEPTH`, `ACCESSAGENT_MAX_ATTEMPTS`, `ACCESSAGENT_RETENTION_DAYS`, `ACCESSAGENT_ALERT_WEBHOOK_URL` |
 
-For a target repository, use a test command that starts from a clean clone, for example:
+### Supabase Setup
 
-```text
-npm ci --legacy-peer-deps && npm run test
-```
+1. Run [supabase/migrations/001_initial.sql](supabase/migrations/001_initial.sql) in the Supabase SQL editor (enable RLS if prompted).
+2. Enable GitHub OAuth in Supabase Auth if `ACCESSAGENT_REQUIRE_AUTH=true`.
+3. Add both local and deployed `/auth/callback` URLs to Supabase Auth redirect settings.
 
-### Supabase setup
+### Troubleshooting
 
-1. Run [`supabase/migrations/001_initial.sql`](supabase/migrations/001_initial.sql) in the Supabase SQL editor. Choose **Run and enable RLS** if prompted.
-2. Configure GitHub as an OAuth provider in Supabase Auth if `ACCESSAGENT_REQUIRE_AUTH=true`.
-3. Add both local and deployed `/auth/callback` redirect URLs to Supabase.
-4. Use a publishable key in `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; keep `SUPABASE_SECRET_KEY` server-only.
-
-### GitHub setup
-
-Create a fine-grained GitHub token scoped to the target repository with:
-
-- Contents: Read and write
-- Pull requests: Read and write
-
-Set `ACCESSAGENT_REPO_URL` to the clone URL of that repository. PRGate creates temporary `PRGate/run-*` branches, pushes them, and opens PRs to `GITHUB_BASE_BRANCH`. After reviewing the result, keep the branch backing an open PR and delete stale failed/abandoned `PRGate/run-*` branches from GitHub.
-
-### Inngest setup
-
-1. Put the event and signing keys into Render; put only the event key into Vercel.
-2. In Inngest, manually sync the active app to the Render endpoint:
-
-   ```text
-   https://<render-worker>.onrender.com/api/inngest
-   ```
-
-3. Confirm Inngest lists three functions: audit/patch/verify, scheduled rescan, and retention cleanup.
-4. Do not enable the Vercel Inngest integration for this project; it will overwrite the active Render sync after Vercel deployments.
-
-## Provider selection
-
-### Production: OpenAI
-
-Set these **on Render**:
-
-```dotenv
-ACCESSAGENT_AI_PROVIDER=openai
-OPENAI_API_KEY=your_project_api_key
-OPENAI_VISION_MODEL=gpt-5-mini
-OPENAI_PATCH_MODEL=gpt-5-mini
-```
-
-`ACCESSAGENT_AI_PROVIDER` defaults to `openai`, so the explicit value is useful for clarity but not required. After changing Render environment values, redeploy the Render worker. Keep the Inngest app synchronized to Render.
-
-### Isolated test provider: Gemini
-
-Gemini is available only as an alternative testing adapter:
-
-```dotenv
-ACCESSAGENT_AI_PROVIDER=gemini
-GEMINI_API_KEY=...
-GEMINI_VISION_MODEL=...
-GEMINI_PATCH_MODEL=...
-```
-
-For a bounded proof run, use `ACCESSAGENT_MAX_PAGES=1` and `ACCESSAGENT_MAX_DEPTH=0`. Switch back to `openai` for the intended production configuration. The inactive provider key is not used.
-
-## Safety and operating constraints
-
-- Audit only sites you own or have explicit authorization to test.
-- URL checks reject unsafe/local/private targets before an audit is queued.
-- Browser crawling remains same-origin and is capped by page/depth limits.
-- Generated edits run in a disposable sandbox clone and a new branch; the primary checkout and `main` are never patch targets.
-- A repository test command and preview deployment are mandatory gates before verification.
-- Evidence is private in Supabase and is attached to the patch branch only when PR evidence publishing is explicitly enabled.
-- No unresolved or inconclusive issue is called verified. The result is a review state, not a false success.
-
-## Troubleshooting
-
-| Symptom | Likely cause and correction |
+| Symptom | Likely Cause and Fix |
 | --- | --- |
-| Inngest changes back to a Vercel URL | Disconnect the Vercel Inngest integration, then resync Inngest manually to the Render `/api/inngest` URL. |
-| `Live audits are unavailable ... INNGEST_SIGNING_KEY` on Vercel | The Vercel ingress should not require it. Ensure the current code is deployed and set the signing key on Render instead. |
-| `401 Event key not found` | Use the event key from the same Inngest environment on both Vercel and Render, then redeploy the affected service. |
-| Browser executable/Chromium errors on Vercel | The durable workflow must run from the Render Docker worker, not from Vercel. |
-| Sandbox rejects a patch | This is a safe failure: the edit did not meet exact-match, diff, or test gates. The workflow retries within its attempt limit and otherwise marks review. |
-| Patch preview does not appear | Confirm the target repository is connected to Vercel and the Render worker has a valid `VERCEL_TOKEN`, `VERCEL_PROJECT_ID`, and `VERCEL_TEAM_ID`. |
-| OpenAI 429/quota error | The API project needs active billing/available credits and must be within its model rate limits; creating another key inside the same unfunded project does not add quota. |
+| Inngest resets to a Vercel URL | Disconnect the Vercel Inngest integration and resync to the Render `/api/inngest` URL. |
+| `401 Event key not found` | Make sure Vercel and Render use the event key from the same Inngest environment. |
+| Chromium errors on Vercel | Run the durable workflow on the Render Docker worker, not on Vercel. |
+| Sandbox rejects a patch | The edit failed exact-match, `git diff --check`, or test gates. The workflow retries or marks it for review. |
+| OpenAI 429 or quota error | Check that your OpenAI project has active billing and available quota. |
 
-## Scope and roadmap
+## Contributing and ECWoC 2027
 
-PRGate is designed for web accessibility remediation and does not claim legal certification or complete WCAG AAA coverage. The next practical improvements are broader interactive keyboard/focus testing, richer issue-to-source mapping, team/organization controls, configurable policy gates, and more production observability/cost controls.
+We welcome open-source contributors, including participants in **Elite Coders Winter of Code (ECWoC 2027)**!
+
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, branch naming, and pull request rules.
+- Read [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) before participating.
+- Read [SECURITY.md](SECURITY.md) for vulnerability reporting rules.
+- Check the **Issues** tab (or [docs/ecwoc-issues.md](docs/ecwoc-issues.md)) for tasks labeled `good first issue`, `level-1`, `level-2`, and `level-3`.
 
 ## License
 
-No license has been declared for this repository yet.
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
